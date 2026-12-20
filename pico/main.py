@@ -192,7 +192,7 @@ if wifi_configured:
     wlan.active(True)
     try:
         # Disable Wi-Fi power saving on CYW43 to prevent sleep packet drops and ETIMEDOUT
-        wlan.config(pm=0xa11140)
+        wlan.config(pm=getattr(network.WLAN, "PM_NONE", 0xa11140))
     except Exception:
         pass
 else:
@@ -242,7 +242,7 @@ def network_worker():
             if connection_attempt_started:
                 connection_attempt_started = False
                 try:
-                    wlan.config(pm=0xa11140)
+                    wlan.config(pm=getattr(network.WLAN, "PM_NONE", 0xa11140))
                 except Exception:
                     pass
                 print("Wi-Fi connected! Network details:", wlan.ifconfig())
@@ -300,7 +300,7 @@ def network_worker():
             if connection_attempt_started:
                 connection_attempt_started = False
                 try:
-                    wlan.config(pm=0xa11140)
+                    wlan.config(pm=getattr(network.WLAN, "PM_NONE", 0xa11140))
                 except Exception:
                     pass
                 print("Wi-Fi connected! Network details:", wlan.ifconfig())

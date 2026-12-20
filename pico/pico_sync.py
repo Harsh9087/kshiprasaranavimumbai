@@ -75,14 +75,14 @@ def _extract_content_length(header_bytes):
 
 
 def _http_request_once(method, url, payload=None):
-    """Single HTTP/1.0 request using native sockets."""
+    """Single HTTP/1.1 request using native sockets."""
     gc.collect()
     host, port, path = _parse_url(url)
     body = json.dumps(payload) if payload is not None else None
 
     ai = socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM)
     s = socket.socket(ai[0][0], ai[0][1], ai[0][2])
-    s.settimeout(15)
+    s.settimeout(10)
     stage = "connect"
     try:
         print("Sync: {} {}:{} {}".format(method, host, port, path))
@@ -90,7 +90,7 @@ def _http_request_once(method, url, payload=None):
 
         stage = "send"
         headers = [
-            "{} {} HTTP/1.0".format(method, path),
+            "{} {} HTTP/1.1".format(method, path),
             "Host: {}:{}".format(host, port),
             "User-Agent: PicoW",
             "X-API-Key: {}".format(DEVICE_API_KEY),
@@ -147,8 +147,8 @@ def _http_request_once(method, url, payload=None):
             pass
 
 
-def _http_request(method, url, payload=None, retries=2):
-    """HTTP/1.0 request with retry and socket cooldown for mobile hotspots."""
+def _http_request(method, url, payload=None, retries=3):
+    """HTTP/1.1 request with retry and socket cooldown for mobile hotspots."""
     last_exc = None
     for attempt in range(retries):
         try:
@@ -157,7 +157,7 @@ def _http_request(method, url, payload=None, retries=2):
             last_exc = exc
             if attempt + 1 < retries:
                 print("Sync retry ({}) after error: {}".format(attempt + 1, exc))
-                time.sleep(2)
+                time.sleep(4)
     raise last_exc
 
 
@@ -261,30 +261,64 @@ def _file_exists(path):
 
 
 def sync_once(wlan):
-    """Perform one schedule sync and heartbeat check. Safe to call from worker thread."""
+    """Perform one single-request schedule sync + heartbeat check. Safe to call from worker thread."""
     global _schedule_update_pending
 
     if not wlan.isconnected():
         return False
 
-    version_data = _http_request("GET", API_BASE.rstrip('/') + "/device/version/")
+    if not _file_exists("schedule.csv"):
+        _recover_schedule_file()
+
+    has_csv = _file_exists("schedule.csv")
+    local_version = _read_local_version() if has_csv else -1
+    base = API_BASE.rstrip('/')
+    sync_url = "{}/device/sync/?device_id={}&version={}".format(
+        base,
+        str(DEVICE_ID).replace(" ", "%20"),
+        local_version
+    )
+
+    try:
+        raw_resp = _http_request("GET", sync_url)
+        data = json.loads(raw_resp)
+        server_version = int(data["version"])
+        if data.get("changed") or not has_csv:
+            csv_text = data.get("csv")
+            if csv_text is not None:
+                _replace_schedule(csv_text)
+                _write_local_version(server_version)
+                with _sync_lock:
+                    _schedule_update_pending = True
+                print("Schedule updated from server. Version:", server_version)
+        else:
+            print("Schedule up to date. Version:", server_version)
+        print("Heartbeat OK. Version:", server_version)
+        return True
+    except Exception as exc:
+        # Backward-compatible fallback if server does not yet expose /device/sync/
+        if "HTTP status 404" not in str(exc):
+            raise
+
+    version_data = _http_request("GET", base + "/device/version/")
     server_version = int(json.loads(version_data)["version"])
     local_version = _read_local_version()
 
     if server_version != local_version or not _file_exists("schedule.csv"):
-        time.sleep(1)
-        csv_text = _http_request("GET", API_BASE.rstrip('/') + "/device/schedule.csv")
+        time.sleep(5)
+        csv_text = _http_request("GET", base + "/device/schedule.csv")
         _replace_schedule(csv_text)
         _write_local_version(server_version)
         with _sync_lock:
             _schedule_update_pending = True
         print("Schedule updated from server. Version:", server_version)
 
-    time.sleep(1)
-    _http_request("POST", API_BASE.rstrip('/') + "/device/heartbeat/", {
+    time.sleep(5)
+    _http_request("POST", base + "/device/heartbeat/", {
         "device_id": DEVICE_ID,
         "version": server_version
     })
+    print("Heartbeat sent. Version:", server_version)
     return True
 
 

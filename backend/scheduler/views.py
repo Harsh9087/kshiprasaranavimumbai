@@ -62,17 +62,31 @@ class DeviceVersion(APIView):
     def get(self, request):
         return Response({'version': ScheduleVersion.current().version})
 
+def build_schedule_csv():
+    output = io.StringIO()
+    writer = csv.writer(output, lineterminator='\n')
+    writer.writerow(['Day', 'Start time', 'sec'])
+    for item in Schedule.objects.filter(enabled=True).order_by('day', 'start_time', 'id'):
+        writer.writerow([DAY_NAMES[item.day], item.start_time.strftime('%H:%M'), item.seconds])
+    return output.getvalue()
+
+def record_heartbeat(request, device_id, version):
+    device_id = str(device_id or 'pico-w-01')[:80]
+    try: version = max(0, int(version))
+    except (TypeError, ValueError): version = 0
+    device, _ = Device.objects.get_or_create(device_id=device_id)
+    device.last_seen = timezone.now()
+    device.reported_version = version
+    device.ip_address = request.META.get('REMOTE_ADDR')
+    device.save(update_fields=['last_seen', 'reported_version', 'ip_address'])
+    return device
+
 class DeviceScheduleCSV(APIView):
     def initial(self, request, *args, **kwargs):
         super().initial(request, *args, **kwargs)
         check_key(request, settings.DEVICE_API_KEY)
     def get(self, request):
-        output = io.StringIO()
-        writer = csv.writer(output, lineterminator='\n')
-        writer.writerow(['Day', 'Start time', 'sec'])
-        for item in Schedule.objects.filter(enabled=True).order_by('day', 'start_time', 'id'):
-            writer.writerow([DAY_NAMES[item.day], item.start_time.strftime('%H:%M'), item.seconds])
-        response = HttpResponse(output.getvalue(), content_type='text/csv; charset=utf-8')
+        response = HttpResponse(build_schedule_csv(), content_type='text/csv; charset=utf-8')
         response['Cache-Control'] = 'no-store'
         response['X-Schedule-Version'] = str(ScheduleVersion.current().version)
         return response
@@ -82,16 +96,30 @@ class DeviceHeartbeat(APIView):
         super().initial(request, *args, **kwargs)
         check_key(request, settings.DEVICE_API_KEY)
     def post(self, request):
-        device_id = str(request.data.get('device_id', 'pico-w-01'))[:80]
-        version = request.data.get('version', 0)
-        try: version = max(0, int(version))
-        except (TypeError, ValueError): version = 0
-        device, _ = Device.objects.get_or_create(device_id=device_id)
-        device.last_seen = timezone.now()
-        device.reported_version = version
-        device.ip_address = request.META.get('REMOTE_ADDR')
-        device.save(update_fields=['last_seen', 'reported_version', 'ip_address'])
+        record_heartbeat(request, request.data.get('device_id', 'pico-w-01'), request.data.get('version', 0))
         return Response({'ok': True})
+
+class DeviceSync(APIView):
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        check_key(request, settings.DEVICE_API_KEY)
+    def _handle(self, request, params):
+        device_id = params.get('device_id', 'pico-w-01')
+        raw_version = params.get('version', -1)
+        try: client_version = int(raw_version)
+        except (TypeError, ValueError): client_version = -1
+        record_heartbeat(request, device_id, client_version)
+        server_version = ScheduleVersion.current().version
+        payload = {'version': server_version, 'changed': client_version != server_version}
+        if client_version != server_version:
+            payload['csv'] = build_schedule_csv()
+        response = Response(payload)
+        response['Cache-Control'] = 'no-store'
+        return response
+    def get(self, request):
+        return self._handle(request, request.query_params)
+    def post(self, request):
+        return self._handle(request, request.data)
 
 class DashboardStatus(APIView):
     def initial(self, request, *args, **kwargs):
