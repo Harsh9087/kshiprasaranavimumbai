@@ -12,9 +12,9 @@ from machine import Pin, I2C
 WIFI_SSID = "YOUR_WIFI_NAME"
 WIFI_PASSWORD = "YOUR_WIFI_PASSWORD"
 
-API_BASE_URL = "http://66.116.251.98:8013/api"
-DEVICE_API_KEY = "REPLACE_WITH_CARDION_DEVICE_KEY"
-DEVICE_ID = "pico-w-cardion-01"
+API_BASE_URL = "http://66.116.251.98:8014/api"
+DEVICE_API_KEY = "REPLACE_WITH_KSHIPRA_SARA_DEVICE_KEY"
+DEVICE_ID = "pico-w-kshipra-sara-01"
 
 SYNC_INTERVAL = 60       # Check server every 60 seconds
 IST_OFFSET = 19800       # UTC + 5:30
@@ -82,9 +82,10 @@ if OLED_ADDRESS in devices:
         from ssd1306 import SSD1306_I2C
         oled = SSD1306_I2C(128, 64, i2c, addr=OLED_ADDRESS)
         oled.fill(0)
-        oled.text("CARDION HOSPITAL", 0, 0)
-        oled.hline(0, 10, 128, 1)
-        oled.text("Starting...", 0, 28)
+        oled.text("KSHIPRA SARA", 16, 0)
+        oled.text("NAVI MUMBAI", 20, 10)
+        oled.hline(0, 20, 128, 1)
+        oled.text("Starting...", 20, 36)
         oled.show()
         print("OLED 128x64 initialized.")
     except Exception as exc:
@@ -566,7 +567,7 @@ def update_oled(now_ms):
         return
     try:
         oled.fill(0)
-        oled.text("CARDION HOSPITAL", 0, 0)
+        oled.text("KSHIPRA SARA", 16, 0)
         oled.hline(0, 10, 128, 1)
 
         if last_rtc_data is not None:

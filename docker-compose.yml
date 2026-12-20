@@ -1,12 +1,12 @@
 services:
-  cardion-hospital:
+  kshipra-sara-navi-mumbai:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: cardion-hospital
+    container_name: kshipra-sara-navi-mumbai
     restart: unless-stopped
     ports:
-      - "8013:8012"
+      - "8014:8012"
     env_file:
       - ./backend/.env
     environment:

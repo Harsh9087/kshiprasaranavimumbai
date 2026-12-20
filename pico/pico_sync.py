@@ -22,9 +22,9 @@ except ImportError:
 # Configuration defaults (configured dynamically by main.py)
 WIFI_SSID = "YOUR_WIFI_NAME"
 WIFI_PASSWORD = "YOUR_WIFI_PASSWORD"
-API_BASE = "http://66.116.251.98:8013/api"
-DEVICE_API_KEY = "REPLACE_WITH_CARDION_DEVICE_KEY"
-DEVICE_ID = "pico-w-cardion-01"
+API_BASE = "http://66.116.251.98:8014/api"
+DEVICE_API_KEY = "REPLACE_WITH_KSHIPRA_SARA_DEVICE_KEY"
+DEVICE_ID = "pico-w-kshipra-sara-01"
 POLL_SECONDS = 60
 
 _schedule_update_pending = False

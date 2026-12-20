@@ -8,7 +8,7 @@ const DAYS = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sun
 const emptyForm = { day: 0, start_time: '05:00', seconds: 120, enabled: true }
 
 function App() {
-  const [key, setKey] = useState(localStorage.getItem('cardion_dashboard_key') || '')
+  const [key, setKey] = useState(localStorage.getItem('kshipra_sara_dashboard_key') || '')
   const [keyInput, setKeyInput] = useState(key)
   const [rows, setRows] = useState([])
   const [version, setVersion] = useState(0)
@@ -33,7 +33,7 @@ function App() {
     try {
       const [s, d] = await Promise.all([request('/schedules/'), request('/dashboard/status/')])
       setRows(s.schedules); setVersion(s.version); setDevices(d.devices || [])
-      localStorage.setItem('cardion_dashboard_key', key)
+      localStorage.setItem('kshipra_sara_dashboard_key', key)
     } catch(e) { setError(e.message) } finally { setBusy(false) }
   }
   useEffect(() => { if (key) load() }, [key])
@@ -58,10 +58,10 @@ function App() {
   const lastSeen = devices[0]?.last_seen ? new Date(devices[0].last_seen) : null
   const online = lastSeen && (Date.now()-lastSeen.getTime() < 3*60*1000)
 
-  if (!key) return <main className="login-wrap"><section className="login-card"><div className="brand-icon"><CalendarClock/></div><h1>Cardion Hospital</h1><p>Connect to your Cardion Hospital schedule dashboard.</p><form onSubmit={e=>{e.preventDefault(); const v=keyInput.trim(); if(v){setKey(v);localStorage.setItem('cardion_dashboard_key',v)}}}><label>Dashboard API key</label><input type="password" value={keyInput} onChange={e=>setKeyInput(e.target.value)} placeholder="Enter dashboard key" autoComplete="current-password"/><button className="primary full"><KeyRound size={17}/> Connect dashboard</button></form><small>Your key is stored in this browser only.</small></section></main>
+  if (!key) return <main className="login-wrap"><section className="login-card"><div className="brand-icon"><CalendarClock/></div><h1>Kshipra Sara, Navi Mumbai</h1><p>Connect to your Kshipra Sara, Navi Mumbai schedule dashboard.</p><form onSubmit={e=>{e.preventDefault(); const v=keyInput.trim(); if(v){setKey(v);localStorage.setItem('kshipra_sara_dashboard_key',v)}}}><label>Dashboard API key</label><input type="password" value={keyInput} onChange={e=>setKeyInput(e.target.value)} placeholder="Enter dashboard key" autoComplete="current-password"/><button className="primary full"><KeyRound size={17}/> Connect dashboard</button></form><small>Your key is stored in this browser only.</small></section></main>
 
   return <div className="app-shell">
-    <header className="topbar"><div className="brand"><div className="brand-icon"><CalendarClock/></div><div><strong>Cardion Hospital</strong><span>Relay Schedule Manager</span></div></div><div className="top-actions"><span className="version-pill">Schedule v{version}</span><button className="icon-button" onClick={load} title="Refresh" disabled={busy}><RefreshCw size={18}/></button><button className="text-button" onClick={()=>{localStorage.removeItem('cardion_dashboard_key');setKey('');setRows([])}}>Disconnect</button></div></header>
+    <header className="topbar"><div className="brand"><div className="brand-icon"><CalendarClock/></div><div><strong>Kshipra Sara, Navi Mumbai</strong><span>Relay Schedule Manager</span></div></div><div className="top-actions"><span className="version-pill">Schedule v{version}</span><button className="icon-button" onClick={load} title="Refresh" disabled={busy}><RefreshCw size={18}/></button><button className="text-button" onClick={()=>{localStorage.removeItem('kshipra_sara_dashboard_key');setKey('');setRows([])}}>Disconnect</button></div></header>
     <main className="content">
       <div className="page-heading"><div><div className="eyebrow">CONTROL PANEL</div><h1>Weekly schedules</h1><p>Configure when your Pico W runs the 4-relay sequence (Relay 1 master + Relays 2–4).</p></div><button className="primary" onClick={startAdd}><Plus size={18}/> Add schedule</button></div>
       {error && <div className="alert error"><X size={17}/>{error}</div>}{notice && <div className="alert success">{notice}<button onClick={()=>setNotice('')}><X size={15}/></button></div>}

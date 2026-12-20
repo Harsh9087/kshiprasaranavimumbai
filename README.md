@@ -1,4 +1,4 @@
-# Cardion Hospital — Relay Schedule Manager
+# Kshipra Sara, Navi Mumbai — Relay Schedule Manager
 
 React dashboard + Django REST API + SQLite for a Raspberry Pi Pico W weekly relay scheduler. No Docker.
 
@@ -49,15 +49,15 @@ server: { proxy: { '/api': 'http://127.0.0.1:8000' } }
 
 To deploy with Docker on your VPS without needing to install Python 3.12, Node.js, or Nginx on the host:
 
-1. Allow port `8013` on the VPS:
+1. Allow port `8014` on the VPS:
    ```bash
-   sudo firewall-cmd --permanent --add-port=8013/tcp && sudo firewall-cmd --reload
-   # or with ufw: sudo ufw allow 8013/tcp
+   sudo firewall-cmd --permanent --add-port=8014/tcp && sudo firewall-cmd --reload
+   # or with ufw: sudo ufw allow 8014/tcp
    ```
 2. Clone this repo:
    ```bash
-   git clone https://github.com/Harsh9087/cardion-hosptial.git cardion-hospital
-   cd cardion-hospital
+   git clone https://github.com/Harsh9087/kshiprasaranavimumbai.git kshipra-sara-navi-mumbai
+   cd kshipra-sara-navi-mumbai
    ```
 3. Create your `.env` configuration:
    ```bash
@@ -73,7 +73,7 @@ To deploy with Docker on your VPS without needing to install Python 3.12, Node.j
    docker compose logs -f
    docker compose ps
    ```
-The dashboard is accessible at `http://<VPS_IP>:8013` and Pico W endpoints at `http://<VPS_IP>:8013/api/`. Data is automatically persisted in the `./data` directory.
+The dashboard is accessible at `http://<VPS_IP>:8014` and Pico W endpoints at `http://<VPS_IP>:8014/api/`. Data is automatically persisted in the `./data` directory.
 
 ## Manual VPS deployment (bare-metal)
 Do not run this until you have confirmed the chosen domain and checked that port 8012 is unused. These steps create a new app directory/service and a separate Nginx server block; they do not require Docker or changes to existing application containers.
