@@ -561,41 +561,88 @@ if rtc_available:
         pass
 
 
+OLED_STATUS_PAGE_MS = 6000
+OLED_SCHED_PAGE_MS = 4000
+OLED_SCHED_PER_PAGE = 4
+oled_page = 0
+last_oled_page_switch = time.ticks_ms()
+
+
 def update_oled(now_ms):
-    global oled
+    global oled, oled_page, last_oled_page_switch
     if oled is None:
         return
     try:
-        oled.fill(0)
-        oled.text("KSHIPRA SARA", 16, 0)
-        oled.hline(0, 10, 128, 1)
-
-        if last_rtc_data is not None:
-            y, m, d, wd, h, mi, s = last_rtc_data
-            oled.text("{:02d}-{:02d}-{:04d} {}".format(
-                d, m, y, DAYS.get(wd, "   ")[:3]
-            ), 0, 14)
-            oled.text("Time: {:02d}:{:02d}:{:02d}".format(h, mi, s), 0, 24)
-        else:
-            oled.text("RTC: Not Found", 0, 14)
-            oled.text("Time: --:--:--", 0, 24)
+        sorted_sched = sorted(
+            schedule,
+            key=lambda item: ((item[0] - 2) % 7, item[1], item[2], item[3])
+        )
+        sched_pages = max(1, (len(sorted_sched) + OLED_SCHED_PER_PAGE - 1) // OLED_SCHED_PER_PAGE)
+        total_pages = 1 + sched_pages
 
         if cycle_active:
-            rem_ms = active_duration_ms - time.ticks_diff(now_ms, relay_start_time)
-            rem_s = max(0, (rem_ms + 999) // 1000)
-            oled.text("RUN R1+R{} {}s".format(current_relay + 1, rem_s)[:16], 0, 36)
+            oled_page = 0
+            last_oled_page_switch = now_ms
         else:
-            oled.text("Relay: IDLE", 0, 36)
+            if oled_page >= total_pages:
+                oled_page = 0
+            dwell_ms = OLED_STATUS_PAGE_MS if oled_page == 0 else OLED_SCHED_PAGE_MS
+            if time.ticks_diff(now_ms, last_oled_page_switch) >= dwell_ms:
+                oled_page = (oled_page + 1) % total_pages
+                last_oled_page_switch = now_ms
 
-        oled.text("Sched: {} active".format(len(schedule)), 0, 46)
+        oled.fill(0)
 
-        if not wifi_configured:
-            wifi_line = "WiFi: OFF"
-        elif wlan.isconnected():
-            wifi_line = "WiFi: OK   v{}".format(schedule_version)
+        if oled_page == 0:
+            oled.text("KSHIPRA SARA", 16, 0)
+            oled.hline(0, 10, 128, 1)
+
+            if last_rtc_data is not None:
+                y, m, d, wd, h, mi, s = last_rtc_data
+                oled.text("{:02d}-{:02d}-{:04d} {}".format(
+                    d, m, y, DAYS.get(wd, "   ")[:3]
+                ), 0, 14)
+                oled.text("Time: {:02d}:{:02d}:{:02d}".format(h, mi, s), 0, 24)
+            else:
+                oled.text("RTC: Not Found", 0, 14)
+                oled.text("Time: --:--:--", 0, 24)
+
+            if cycle_active:
+                rem_ms = active_duration_ms - time.ticks_diff(now_ms, relay_start_time)
+                rem_s = max(0, (rem_ms + 999) // 1000)
+                oled.text("RUN R1+R{} {}s".format(current_relay + 1, rem_s)[:16], 0, 36)
+            else:
+                oled.text("Relay: IDLE", 0, 36)
+
+            oled.text("Sched: {} active".format(len(schedule)), 0, 46)
+
+            if not wifi_configured:
+                wifi_line = "WiFi: OFF"
+            elif wlan.isconnected():
+                wifi_line = "WiFi: OK   v{}".format(schedule_version)
+            else:
+                wifi_line = "WiFi: --   v{}".format(schedule_version)
+            oled.text(wifi_line[:16], 0, 56)
         else:
-            wifi_line = "WiFi: --   v{}".format(schedule_version)
-        oled.text(wifi_line[:16], 0, 56)
+            page_num = oled_page
+            if sched_pages == 1:
+                header = "SCHEDULES ({})".format(len(sorted_sched))
+            else:
+                header = "SCHEDULES {}/{}".format(page_num, sched_pages)
+            oled.text(header[:16], 0, 0)
+            oled.hline(0, 10, 128, 1)
+
+            if not sorted_sched:
+                oled.text("No schedules", 16, 28)
+                oled.text("configured", 24, 40)
+            else:
+                start = (page_num - 1) * OLED_SCHED_PER_PAGE
+                page_items = sorted_sched[start:start + OLED_SCHED_PER_PAGE]
+                for idx, item in enumerate(page_items):
+                    wd, h, mi, sec = item
+                    day_short = DAYS.get(wd, "???")[:3]
+                    line = "{} {:02d}:{:02d} {}s".format(day_short, h, mi, sec)
+                    oled.text(line[:16], 0, 14 + idx * 12)
 
         oled.show()
     except Exception as exc:
