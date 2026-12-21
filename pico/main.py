@@ -261,34 +261,15 @@ def network_worker():
 
             now = time.ticks_ms()
 
-            # 1. Sync DS3231 with NTP every 6 hours (retry every 60s on failure)
-            ntp_due = (
-                last_ntp_sync is None
-                or time.ticks_diff(now, last_ntp_sync) >= 21600000
-            )
-            ntp_retry_ready = (
-                last_ntp_attempt is None
-                or time.ticks_diff(now, last_ntp_attempt) >= 60000
-            )
-            if ntp_due and ntp_retry_ready:
-                last_ntp_attempt = now
-                try:
-                    ntptime.settime()
-                    ntp_sync_pending = True
-                    ntp_synced_once = True
-                    last_ntp_sync = time.ticks_ms()
-                    print("NTP synchronization successful; DS3231 update pending.")
-                    time.sleep(2)
-                except Exception as exc:
-                    print("NTP error; retaining DS3231 time (retry in 60s):", exc)
-
-            # 2. Sync schedule and send heartbeat to VPS every SYNC_INTERVAL (60s)
+            # 1. Sync schedule and send heartbeat to VPS first (also supplies IST time fallback)
+            ran_schedule_sync = False
             if pico_sync is not None:
                 schedule_due = (
                     last_schedule_sync is None
                     or time.ticks_diff(now, last_schedule_sync) >= (SYNC_INTERVAL * 1000)
                 )
                 if schedule_due:
+                    ran_schedule_sync = True
                     try:
                         pico_sync.sync_once(wlan)
                         sync_failures = 0
@@ -314,6 +295,30 @@ def network_worker():
                             connection_attempt_started = False
                             last_schedule_sync = None
                             continue
+                    # Leave a brief gap before NTP runs on a later loop tick
+                    time.sleep(5)
+
+            # 2. Sync DS3231 with NTP every 6 hours (retry every 60s on failure)
+            if not ran_schedule_sync:
+                ntp_due = (
+                    last_ntp_sync is None
+                    or time.ticks_diff(now, last_ntp_sync) >= 21600000
+                )
+                ntp_retry_ready = (
+                    last_ntp_attempt is None
+                    or time.ticks_diff(now, last_ntp_attempt) >= 60000
+                )
+                if ntp_due and ntp_retry_ready:
+                    last_ntp_attempt = now
+                    try:
+                        ntptime.settime()
+                        ntp_sync_pending = True
+                        ntp_synced_once = True
+                        last_ntp_sync = time.ticks_ms()
+                        print("NTP synchronization successful; DS3231 update pending.")
+                        time.sleep(5)
+                    except Exception as exc:
+                        print("NTP error; retaining DS3231 time (retry in 60s):", exc)
 
             time.sleep(2)
 
