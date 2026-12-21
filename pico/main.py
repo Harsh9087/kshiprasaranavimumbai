@@ -166,6 +166,16 @@ def write_rtc(year, month, day, weekday, hour, minute, second):
         dec_to_bcd(year % 100)
     ])
     i2c.writeto_mem(RTC_ADDRESS, 0x00, values)
+    try:
+        # Ensure battery oscillator stays enabled (EOSC=0) and clear OSF flag
+        ctrl = i2c.readfrom_mem(RTC_ADDRESS, 0x0E, 1)[0]
+        if ctrl & 0x80:
+            i2c.writeto_mem(RTC_ADDRESS, 0x0E, bytearray([ctrl & 0x7F]))
+        stat = i2c.readfrom_mem(RTC_ADDRESS, 0x0F, 1)[0]
+        if stat & 0x80:
+            i2c.writeto_mem(RTC_ADDRESS, 0x0F, bytearray([stat & 0x7F]))
+    except Exception:
+        pass
 
 
 def display_rtc():
@@ -199,15 +209,17 @@ else:
     print("Wi-Fi credentials not configured; offline mode only.")
 
 ntp_sync_pending = False
+ntp_synced_once = False
 pico_sync = None
 
 
 def network_worker():
     """Background worker on Core 1: manages Wi-Fi, NTP sync, and server schedule sync."""
-    global ntp_sync_pending
+    global ntp_sync_pending, ntp_synced_once
 
     ntptime.host = "pool.ntp.org"
     last_ntp_sync = None
+    last_ntp_attempt = None
     last_schedule_sync = None
     connection_attempt_started = False
     sync_failures = 0
@@ -249,16 +261,26 @@ def network_worker():
 
             now = time.ticks_ms()
 
-            # 1. Sync DS3231 with NTP every 6 hours
-            if last_ntp_sync is None or time.ticks_diff(now, last_ntp_sync) >= 21600000:
+            # 1. Sync DS3231 with NTP every 6 hours (retry every 60s on failure)
+            ntp_due = (
+                last_ntp_sync is None
+                or time.ticks_diff(now, last_ntp_sync) >= 21600000
+            )
+            ntp_retry_ready = (
+                last_ntp_attempt is None
+                or time.ticks_diff(now, last_ntp_attempt) >= 60000
+            )
+            if ntp_due and ntp_retry_ready:
+                last_ntp_attempt = now
                 try:
                     ntptime.settime()
                     ntp_sync_pending = True
+                    ntp_synced_once = True
                     last_ntp_sync = time.ticks_ms()
                     print("NTP synchronization successful; DS3231 update pending.")
                     time.sleep(2)
                 except Exception as exc:
-                    print("NTP error; retaining DS3231 time:", exc)
+                    print("NTP error; retaining DS3231 time (retry in 60s):", exc)
 
             # 2. Sync schedule and send heartbeat to VPS every SYNC_INTERVAL (60s)
             if pico_sync is not None:
@@ -668,6 +690,17 @@ while True:
                 if load_schedule():
                     print("New server schedule is now active.")
                     oled_dirty = True
+            server_time = pico_sync.take_server_time()
+            if server_time is not None and rtc_available:
+                rtc_needs_fix = last_rtc_data is None or last_rtc_data[0] < 2024
+                if rtc_needs_fix or not ntp_synced_once:
+                    y, m, d, wd, h, mi, s = server_time
+                    write_rtc(y, m, d, wd, h, mi, s)
+                    last_rtc_data = server_time
+                    oled_dirty = True
+                    print("DS3231 updated from VPS IST time: {:02d}-{:02d}-{:04d} {:02d}:{:02d}:{:02d}".format(
+                        d, m, y, h, mi, s
+                    ))
         except Exception as exc:
             print("Schedule update notification error:", exc)
 

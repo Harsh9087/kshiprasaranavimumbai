@@ -1,4 +1,5 @@
 import csv
+import datetime
 import io
 import hmac
 from django.conf import settings
@@ -110,7 +111,17 @@ class DeviceSync(APIView):
         except (TypeError, ValueError): client_version = -1
         record_heartbeat(request, device_id, client_version)
         server_version = ScheduleVersion.current().version
-        payload = {'version': server_version, 'changed': client_version != server_version}
+        ist_now = timezone.now().astimezone(datetime.timezone(datetime.timedelta(hours=5, minutes=30)))
+        ds3231_weekday = ((ist_now.weekday() + 1) % 7) + 1
+        payload = {
+            'version': server_version,
+            'changed': client_version != server_version,
+            'ist_time': [
+                ist_now.year, ist_now.month, ist_now.day,
+                ds3231_weekday,
+                ist_now.hour, ist_now.minute, ist_now.second,
+            ],
+        }
         if client_version != server_version:
             payload['csv'] = build_schedule_csv()
         response = Response(payload)

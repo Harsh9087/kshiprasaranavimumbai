@@ -262,7 +262,7 @@ def _file_exists(path):
 
 def sync_once(wlan):
     """Perform one single-request schedule sync + heartbeat check. Safe to call from worker thread."""
-    global _schedule_update_pending
+    global _schedule_update_pending, _server_time_pending
 
     if not wlan.isconnected():
         return False
@@ -283,6 +283,16 @@ def sync_once(wlan):
         raw_resp = _http_request("GET", sync_url)
         data = json.loads(raw_resp)
         server_version = int(data["version"])
+        ist_time = data.get("ist_time")
+        if isinstance(ist_time, list) and len(ist_time) == 7:
+            try:
+                y, m, d, wd, h, mi, sec = [int(x) for x in ist_time]
+                if (2024 <= y <= 2099 and 1 <= m <= 12 and 1 <= d <= 31
+                        and 1 <= wd <= 7 and 0 <= h <= 23 and 0 <= mi <= 59 and 0 <= sec <= 59):
+                    with _sync_lock:
+                        _server_time_pending = (y, m, d, wd, h, mi, sec)
+            except (TypeError, ValueError):
+                pass
         if data.get("changed") or not has_csv:
             csv_text = data.get("csv")
             if csv_text is not None:
@@ -348,4 +358,13 @@ def take_schedule_update():
     with _sync_lock:
         pending = _schedule_update_pending
         _schedule_update_pending = False
+    return pending
+
+
+def take_server_time():
+    """Call from main loop; returns (y, m, d, wd, h, mi, s) in IST if available."""
+    global _server_time_pending
+    with _sync_lock:
+        pending = _server_time_pending
+        _server_time_pending = None
     return pending
